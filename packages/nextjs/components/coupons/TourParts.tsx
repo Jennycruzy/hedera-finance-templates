@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 import { formatUnits } from "viem";
+import { useReadContract } from "wagmi";
 import type { BondData } from "~~/hooks/coupons/useBond";
 import type { DeskStateResponse } from "~~/hooks/coupons/useDeskState";
 import { useMirrorAccount } from "~~/hooks/coupons/useMirrorAccount";
 import type { Stablecoin } from "~~/services/coupons/state";
+import { couponBondAbi } from "~~/utils/coupons/abi";
 
 /** What an action in the tour came to: the network's verdict, or why it did not run (`result: "Error"`). */
 export type TourResult = { ok: boolean; result: string; message: string; transaction: string | null };
@@ -179,18 +181,39 @@ const BOND_TONE: Record<string, string> = {
   STOPPED: "bg-warning/10 border border-warning/40",
 };
 
+/**
+ * Both halves of an investor's position: the units they hold, which decide what every coupon owes
+ * them, and the stablecoin they have actually been paid. Showing only the cash leaves the strip
+ * reading `0 mUSD` for both investors until the first coupon lands, which says nothing about who
+ * holds what.
+ */
 function InvestorBadge({
   name,
   evmAddress,
   stablecoin,
+  bondAddress,
 }: {
   name: string;
   evmAddress: `0x${string}`;
   stablecoin: Stablecoin;
+  bondAddress?: `0x${string}`;
 }) {
   const { data } = useMirrorAccount(evmAddress, stablecoin.tokenId);
+  const { data: units } = useReadContract({
+    address: bondAddress,
+    abi: couponBondAbi,
+    functionName: "unitsOf",
+    args: [evmAddress],
+    query: { enabled: Boolean(bondAddress), refetchInterval: 4000 },
+  });
   return (
     <Badge name={name}>
+      {bondAddress ? (
+        <>
+          <strong className="font-bold">{units === undefined ? "…" : Number(units).toLocaleString()}</strong> units{" "}
+          <span className="text-base-content/40">·</span>{" "}
+        </>
+      ) : null}
       {data ? (
         <>
           <strong className="font-bold">{whole(data.tokenBalance, stablecoin.decimals)}</strong> {stablecoin.symbol}
@@ -259,6 +282,7 @@ export function DeskStrip({
               name={investor.label}
               evmAddress={investor.evmAddress}
               stablecoin={stablecoin}
+              bondAddress={bondAddress}
             />
           ))}
           {bondAddress ? <BondBadge address={bondAddress} bond={bond} stablecoin={stablecoin} /> : null}
