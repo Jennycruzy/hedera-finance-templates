@@ -17,9 +17,11 @@ import {
   TxLink,
   UnderTheHood,
 } from "./TourParts";
-import { type Terms, TradeTicket } from "./TradeTicket";
+import { TradeTicket } from "./TradeTicket";
 import { TradesList } from "./TradesList";
+import { WalletPanel } from "./WalletPanel";
 import { useMarket } from "./useMarket";
+import { useWalletDesk } from "./useWalletDesk";
 import * as dvp from "~~/services/hedera/dvpClient";
 import {
   BUYER_INITIAL_PAYMENT,
@@ -28,7 +30,6 @@ import {
   type TradeSnapshot,
   UNVERIFIED_BUYER_INITIAL_PAYMENT,
 } from "~~/services/hedera/types";
-import { notification } from "~~/utils/scaffold-hbar/notification";
 
 type Stage = "setup" | "propose" | "sign" | "break" | "trades";
 type Chapter = "break" | "trades";
@@ -484,40 +485,7 @@ function TradesScreen({
   auditEntries: Parameters<typeof AuditLog>[0]["entries"];
   auditTopicId: string | null;
 }) {
-  const [busyPropose, setBusyPropose] = useState(false);
-  const [busyScheduleId, setBusyScheduleId] = useState<string | null>(null);
-
-  // The tour signs for the demo parties only; a wallet's side of a trade is the Sandbox's.
-  const canSign = (trade: TradeSnapshot) => trade.status === "PENDING" && !trade.buyerIsWallet;
-  const canCancel = (trade: TradeSnapshot) =>
-    (trade.status === "PENDING" || trade.status === "SCHEDULED") && !trade.sellerIsWallet;
-
-  const run = async (work: () => Promise<MarketSnapshot>, done: string) => {
-    try {
-      setMarket(await work());
-      notification.success(done);
-    } catch (e) {
-      notification.error(errorMessage(e));
-    }
-  };
-
-  const propose = async ({ quantity, price, buyerChoice, settlementMode, settlementDelay }: Terms) => {
-    setBusyPropose(true);
-    await run(
-      () => dvp.proposeTrade(quantity, price, buyerChoice, settlementMode, settlementDelay),
-      "Trade proposed. The demo Seller signed.",
-    );
-    setBusyPropose(false);
-  };
-
-  const act = async (trade: TradeSnapshot, kind: "sign" | "cancel") => {
-    setBusyScheduleId(trade.scheduleId);
-    await run(
-      () => (kind === "sign" ? dvp.signTrade(trade.scheduleId) : dvp.cancelTrade(trade.scheduleId)),
-      kind === "sign" ? "Signed as Buyer." : "Trade cancelled.",
-    );
-    setBusyScheduleId(null);
-  };
+  const desk = useWalletDesk(market, setMarket);
 
   return (
     <Columns
@@ -531,19 +499,20 @@ function TradesScreen({
             </h2>
             <p className="m-0 text-sm text-base-content/80">
               Any terms, either buyer. <em>At a set time</em> trades settle by themselves once the Buyer has signed,
-              with no one pressing anything. To sign with HashPack, use the Sandbox.
+              with no one pressing anything. To take a side yourself, connect HashPack in the header and onboard your
+              wallet beside the ticket.
             </p>
           </div>
           <Panel title="Trades" caption="Every trade of this market, newest first.">
             <div className="max-h-[18rem] overflow-y-auto">
               <TradesList
                 trades={market.trades}
-                yourTurnScheduleId={market.trades.find(canSign)?.scheduleId ?? null}
-                busyScheduleId={busyScheduleId}
-                canSign={canSign}
-                canCancel={canCancel}
-                onSign={trade => void act(trade, "sign")}
-                onCancel={trade => void act(trade, "cancel")}
+                yourTurnScheduleId={desk.yourTurnTrade?.scheduleId ?? null}
+                busyScheduleId={desk.busyScheduleId}
+                canSign={desk.canSign}
+                canCancel={desk.canCancel}
+                onSign={trade => void desk.sign(trade)}
+                onCancel={trade => void desk.cancel(trade)}
               />
             </div>
           </Panel>
@@ -553,10 +522,11 @@ function TradesScreen({
         <>
           <TradeTicket
             market={market}
-            busy={busyPropose}
-            onPropose={propose}
-            caption="The demo Seller signs as you propose."
+            busy={desk.busyPropose}
+            onPropose={desk.propose}
+            walletSellerReady={desk.walletSellerReady}
           />
+          <WalletPanel desk={desk} />
           <details className="card bg-base-100 border border-base-300 shadow-sm">
             <summary className="cursor-pointer p-5 font-semibold">
               Audit log · {auditEntries.length} {auditEntries.length === 1 ? "entry" : "entries"}
