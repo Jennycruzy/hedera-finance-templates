@@ -41,7 +41,7 @@ Once the market exists, `#market-strip` stays above every step: both token ids
 and the audit topic id linked to HashScan, and each party's security and
 stablecoin balance, the Unverified Buyer marked `no KYC`. It also holds
 `#strip-own-wallet`, labelled `Sign with your own wallet (HashPack)`, which opens
-`/?view=sandbox&signing=hashpack`: the Sandbox with `HashPack` already chosen.
+the Sandbox, `/?view=sandbox`.
 
 1. **Set up** — the Setup section below, with who is who and what setup costs
    (about 48 testnet HBAR, most of it the fee for creating two tokens).
@@ -172,27 +172,33 @@ topic id, linked to HashScan. A caption says that anyone can read and verify thi
 log from the public mirror node.
 
 **It's your turn.** Whenever a trade waits for a signature the current browser
-can give — the demo Buyer in demo mode, or the connected wallet's role in
-HashPack mode — `#your-turn` says so in a sentence naming the trade, next to
+can give — the demo Buyer, or the connected wallet in its own role —
+`#your-turn` says so in a sentence naming the trade, next to
 that trade's `Sign as Buyer` control.
 
-**Signing with HashPack.** A signing-mode switch `#signing-mode` offers
-`Demo accounts` (the default) and `HashPack`; `?signing=hashpack` in the address
-starts it on `HashPack`. In HashPack mode the page shows:
+**Signing with HashPack.** `#connect-hashpack` lives in the header, in the slot
+the scaffold's RainbowKit button normally takes, labelled `Connect HashPack`.
+Once connected it becomes a dropdown beside `#wallet-account-id`, the connected
+account id; the dropdown links that account to HashScan and offers
+`#disconnect-hashpack`. Connecting is the header's alone: no view has a connect
+control of its own, and there is no signing-mode switch — the demo accounts
+always sign for themselves, and a wallet's own controls appear once it is
+connected and onboarded.
 
-- `#connect-hashpack` — labelled `Connect HashPack`; once connected it offers
-  disconnecting instead
-- `#wallet-account-id` — the connected account id, linked to HashScan
+A `Your wallet` card carries the rest:
+
 - `#wallet-role` — choice between `Seller` and `Buyer`
 - `#onboard-wallet` — labelled `Onboard wallet`, which prepares the connected
   account for its role in the current market
 - `#wallet-state` — a sentence saying what the learner has to do next: connect,
   onboard, propose, or sign
 
-**One wallet, not two.** The scaffold's RainbowKit connect button and its
-burner wallet are removed from the header and from the app's providers: this app
-has no EVM signing, and a second "Connect Wallet" next to `Connect HashPack`
-suggests the demo parties are browser wallets. The header keeps its navigation.
+**One wallet, not two.** The header's connect button is HashPack's, not the
+scaffold's RainbowKit one. This app has no EVM signing, so a wallet connected
+through RainbowKit could sign nothing here and could not be onboarded into a
+market — onboarding needs a Hedera account id, which an EVM address is not. The
+Wagmi and RainbowKit providers stay wired, because the scaffold's Debug and
+Block Explorer pages read from them; only the header button is this app's own.
 
 ## Behaviour
 
@@ -248,8 +254,8 @@ If the Buyer has not signed by the set time, the trade becomes `EXPIRED`.
 **The Seller can cancel.** Every schedule's admin key is the proposing Seller's
 key, so only the Seller can cancel. `Cancel` deletes the schedule on the
 network; the trade becomes `CANCELLED`, it can no longer be signed, and nothing
-moves. A trade that has executed or expired cannot be cancelled. In HashPack
-mode, a wallet Seller's cancellation is signed by HashPack.
+moves. A trade that has executed or expired cannot be cancelled. A wallet
+Seller's cancellation is signed by HashPack.
 
 **Two people can trade.** The market lives on the server, so two browsers
 opened on the same app see the same market: one HashPack wallet onboarded as
@@ -272,8 +278,8 @@ first. Events the server learns of by observing the network (a set-time
 settlement, an expiry) are logged when it observes them. The chain never breaks:
 each entry's `prev` is the hash of the entry before it on the topic.
 
-**HashPack takes one side of the trade.** In HashPack mode the connected
-account replaces the demo party of the chosen role:
+**HashPack takes one side of the trade.** The connected account replaces the
+demo party of the chosen role:
 
 - *Onboarding* has the wallet sign a token association for both tokens; the
   server then grants the wallet KYC on the security and funds it like the demo
@@ -309,12 +315,15 @@ Settlement, status, result codes and balances behave exactly as with demo
 accounts. Wallet signatures go through WalletConnect to HashPack — the app never
 holds the wallet's key.
 
-**HashPack mode is safe before a wallet is connected.** With no wallet
-connected, `#onboard-wallet`, `#propose-trade` and the trade's `Sign as Buyer` are disabled
-and `#wallet-state` says to connect HashPack. When the WalletConnect project id
-is not configured, `#wallet-config-error` names the variable to set,
-`NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID`, and the demo-account flow keeps
-working unaffected. Switching back to `Demo accounts` restores the demo flow.
+**The desk works before a wallet is connected.** With no wallet connected the
+demo flow is untouched: `#propose-trade` and a demo trade's `Sign as Buyer` stay
+usable. Only the wallet's own controls are unavailable — `#onboard-wallet` is
+disabled, `#propose-trade-wallet` appears only once a wallet Seller exists, and
+a trade whose buyer is a wallet cannot be signed from a browser not holding it.
+`#wallet-state` says to connect HashPack in the header. When the WalletConnect
+project id is not configured, `#connect-hashpack` is disabled and titled with
+the variable to set, `#wallet-config-error` names it as well, and the
+demo-account flow keeps working unaffected.
 
 **Trade terms are validated before anything is signed.** The quantity must be a
 whole number of at least 1 (the security has 0 decimals) and the price positive
@@ -386,13 +395,13 @@ Steps 1–11 use the Sandbox, `/?view=sandbox`; step 12 walks the tour.
    and confirm the first tab shows it `SETTLED` without a reload.
 10. Inspect the responses the page received during all of the above for any
     private key.
-11. Switch `#signing-mode` to `HashPack` without connecting a wallet. Confirm
-    `#connect-hashpack`, `#wallet-role` and `#wallet-state` are present, that
-    the trade and onboarding controls are disabled, and that `#wallet-state`
-    says to connect. If no WalletConnect project id is configured, confirm
-    `#wallet-config-error` names `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID`. Switch
-    back to `Demo accounts` and confirm the demo trade controls are usable
-    again.
+11. Without connecting a wallet, confirm `#connect-hashpack` is in the header
+    and that `#wallet-role`, `#onboard-wallet` and `#wallet-state` are present
+    in the `Your wallet` card. Confirm `#onboard-wallet` is disabled, that
+    `#wallet-state` says to connect, and that the demo trade controls are still
+    usable. If no WalletConnect project id is configured, confirm
+    `#connect-hashpack` is disabled and `#wallet-config-error` names
+    `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID`.
 12. Set up a fresh market, open `/` and walk the tour: `#tour-propose`, then
     `#tour-sign`. Confirm `#market-strip` shows the Seller at `100` security and
     `10000` stablecoin. Run the three attacks and confirm each result reads

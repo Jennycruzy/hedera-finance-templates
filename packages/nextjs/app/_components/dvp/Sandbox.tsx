@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { AuditLog } from "~~/app/_components/dvp/AuditLog";
 import { HashScanLink } from "~~/app/_components/dvp/HashScanLink";
 import { SetupPanel } from "~~/app/_components/dvp/SetupPanel";
@@ -20,7 +19,6 @@ import {
 } from "~~/services/hedera/types";
 import { notification } from "~~/utils/scaffold-hbar/notification";
 
-type SigningMode = "demo" | "hashpack";
 type BusyAction = { scheduleId: string; kind: "sign" | "cancel" } | null;
 
 const WALLET_CONNECT_PROJECT_ID = process.env.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID ?? "";
@@ -33,16 +31,11 @@ function errorMessage(e: unknown): string {
 export const Sandbox = () => {
   const { market, setMarket, auditEntries, auditTopicId, configLoaded, operatorConfigured } = useMarket();
 
-  // `?signing=hashpack` is how the tour's "Sign with your own wallet" link lands here with HashPack chosen.
-  const [signingMode, setSigningMode] = useState<SigningMode>(
-    useSearchParams().get("signing") === "hashpack" ? "hashpack" : "demo",
-  );
   const [walletRole, setWalletRole] = useState<WalletRole>("seller");
 
   const [busyPropose, setBusyPropose] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [busyOnboard, setBusyOnboard] = useState(false);
-  const [busyWallet, setBusyWallet] = useState(false);
 
   const wallet = useHederaWallet(WALLET_CONNECT_PROJECT_ID);
   const trades = useMemo(() => market?.trades ?? [], [market]);
@@ -135,43 +128,30 @@ export const Sandbox = () => {
     }
   }, [wallet, walletRole, setMarket]);
 
-  const handleConnectToggle = useCallback(async () => {
-    setBusyWallet(true);
-    try {
-      if (wallet.isConnected) await wallet.disconnect();
-      else await wallet.connect();
-    } catch (e) {
-      notification.error(errorMessage(e));
-    } finally {
-      setBusyWallet(false);
-    }
-  }, [wallet]);
-
   const onboardedForRole =
     walletRole === "seller"
       ? market?.walletSeller?.accountId === wallet.accountId
       : market?.walletBuyer?.accountId === wallet.accountId;
 
-  const walletBlocksAction = signingMode === "hashpack" && !wallet.isConnected;
   const walletSellerReady = market?.walletSeller != null && wallet.accountId === market.walletSeller.accountId;
   const onboardDisabled = busyOnboard || !wallet.isConfigured || !wallet.isConnected || !market || onboardedForRole;
 
   const canSign = useCallback(
     (trade: TradeSnapshot) => {
-      if (trade.status !== "PENDING" || walletBlocksAction) return false;
+      if (trade.status !== "PENDING") return false;
       if (trade.buyerIsWallet) return wallet.accountId !== "" && wallet.accountId === market?.walletBuyer?.accountId;
       return true;
     },
-    [walletBlocksAction, wallet.accountId, market?.walletBuyer?.accountId],
+    [wallet.accountId, market?.walletBuyer?.accountId],
   );
 
   const canCancel = useCallback(
     (trade: TradeSnapshot) => {
-      if ((trade.status !== "PENDING" && trade.status !== "SCHEDULED") || walletBlocksAction) return false;
+      if (trade.status !== "PENDING" && trade.status !== "SCHEDULED") return false;
       if (trade.sellerIsWallet) return wallet.accountId !== "" && wallet.accountId === market?.walletSeller?.accountId;
       return true;
     },
-    [walletBlocksAction, wallet.accountId, market?.walletSeller?.accountId],
+    [wallet.accountId, market?.walletSeller?.accountId],
   );
 
   const yourTurnTrade = useMemo(
@@ -181,7 +161,7 @@ export const Sandbox = () => {
 
   const walletState = useMemo(() => {
     if (!wallet.isConfigured) return "Connect HashPack to continue (set NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID first).";
-    if (!wallet.isConnected) return "Connect HashPack to continue.";
+    if (!wallet.isConnected) return "Connect HashPack in the header to continue.";
     if (!market) return "Set up the market, then onboard your wallet.";
     const onboarded = walletRole === "seller" ? market.walletSeller : market.walletBuyer;
     if (onboarded && onboarded.accountId !== wallet.accountId) {
@@ -216,76 +196,46 @@ export const Sandbox = () => {
           {/* Left column: what the learner does. */}
           <div className="flex flex-col gap-6 min-w-0">
             <section className="card bg-base-100 shadow-md border border-base-300 p-6 w-full">
-              <h2 className="font-bold text-lg mb-1">Signing</h2>
+              <h2 className="font-bold text-lg mb-1">Your wallet</h2>
               <p className="text-xs text-base-content/70 mb-3">
-                Choose whether demo accounts or your HashPack wallet sign.
+                Connect HashPack from the header to take the Seller&apos;s or the Buyer&apos;s side of a trade with your
+                own testnet account. The demo accounts keep signing for themselves either way.
               </p>
-              <label className="block text-sm text-base-content/70 mb-1" htmlFor="signing-mode">
-                Sign with
-              </label>
-              <select
-                id="signing-mode"
-                className="select select-bordered w-full max-w-xs mb-4"
-                value={signingMode}
-                onChange={e => setSigningMode(e.target.value as SigningMode)}
-              >
-                <option value="demo">Demo accounts</option>
-                <option value="hashpack">HashPack</option>
-              </select>
-
-              {signingMode === "hashpack" && (
-                <div className="flex flex-col gap-3 items-start">
-                  {!wallet.isConfigured && (
-                    <p id="wallet-config-error" className="text-warning text-sm">
-                      Set NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID to enable HashPack.
-                    </p>
-                  )}
-
-                  <button
-                    id="connect-hashpack"
-                    className="btn btn-primary btn-sm"
-                    disabled={!wallet.isConfigured || busyWallet}
-                    onClick={handleConnectToggle}
-                  >
-                    {busyWallet ? "Working…" : wallet.isConnected ? "Disconnect HashPack" : "Connect HashPack"}
-                  </button>
-
-                  {wallet.isConnected && (
-                    <p>
-                      Connected account:{" "}
-                      <HashScanLink htmlId="wallet-account-id" hederaId={wallet.accountId} kind="account" />
-                    </p>
-                  )}
-
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm text-base-content/70" htmlFor="wallet-role">
-                      Wallet acts as
-                    </label>
-                    <select
-                      id="wallet-role"
-                      className="select select-bordered w-full max-w-xs"
-                      value={walletRole}
-                      onChange={e => setWalletRole(e.target.value as WalletRole)}
-                    >
-                      <option value="seller">Seller</option>
-                      <option value="buyer">Buyer</option>
-                    </select>
-                  </div>
-
-                  <button
-                    id="onboard-wallet"
-                    className="btn btn-secondary btn-sm"
-                    disabled={onboardDisabled}
-                    onClick={handleOnboard}
-                  >
-                    {busyOnboard ? "Onboarding…" : "Onboard wallet"}
-                  </button>
-
-                  <p id="wallet-state" className="text-sm text-base-content/70">
-                    {walletState}
+              <div className="flex flex-col gap-3 items-start">
+                {!wallet.isConfigured && (
+                  <p id="wallet-config-error" className="text-warning text-sm">
+                    Set NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID to enable HashPack.
                   </p>
+                )}
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm text-base-content/70" htmlFor="wallet-role">
+                    Wallet acts as
+                  </label>
+                  <select
+                    id="wallet-role"
+                    className="select select-bordered w-full max-w-xs"
+                    value={walletRole}
+                    onChange={e => setWalletRole(e.target.value as WalletRole)}
+                  >
+                    <option value="seller">Seller</option>
+                    <option value="buyer">Buyer</option>
+                  </select>
                 </div>
-              )}
+
+                <button
+                  id="onboard-wallet"
+                  className="btn btn-secondary btn-sm"
+                  disabled={onboardDisabled}
+                  onClick={handleOnboard}
+                >
+                  {busyOnboard ? "Onboarding…" : "Onboard wallet"}
+                </button>
+
+                <p id="wallet-state" className="text-sm text-base-content/70">
+                  {walletState}
+                </p>
+              </div>
             </section>
 
             <SetupPanel configLoaded={configLoaded} operatorConfigured={operatorConfigured} onMarket={setMarket} />

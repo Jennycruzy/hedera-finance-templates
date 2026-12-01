@@ -176,7 +176,7 @@ export function MarketStrip({ market }: { market: MarketSnapshot }) {
               Audit topic <HashScanLink hederaId={market.auditTopicId} kind="topic" />
             </span>
           ) : null}
-          <NextLink id="strip-own-wallet" href="/?view=sandbox&signing=hashpack" className="link normal-case text-sm">
+          <NextLink id="strip-own-wallet" href="/?view=sandbox" className="link normal-case text-sm">
             Sign with your own wallet (HashPack)
           </NextLink>
         </div>
