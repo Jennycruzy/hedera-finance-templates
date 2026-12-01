@@ -176,7 +176,10 @@ can give — the demo Buyer, or the connected wallet in its own role —
 that trade's `Sign as Buyer` control.
 
 **Signing with HashPack.** `#connect-hashpack` lives in the header, in the slot
-the scaffold's RainbowKit button normally takes, labelled `Connect HashPack`.
+the scaffold's RainbowKit button normally takes, labelled `Connect Wallet` — the
+same label the other templates use, since it is the page's only connect control.
+HashPack is named where it matters: on the dropdown once connected, and in the
+`Your wallet` card.
 Once connected it becomes a dropdown beside `#wallet-account-id`, the connected
 account id; the dropdown links that account to HashScan and offers
 `#disconnect-hashpack`. Connecting is the header's alone: no view has a connect

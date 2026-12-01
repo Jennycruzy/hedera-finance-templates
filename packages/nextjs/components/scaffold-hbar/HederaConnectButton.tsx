@@ -41,7 +41,7 @@ export const HederaConnectButton = () => {
         title={wallet.isConfigured ? undefined : "Set NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID to connect HashPack."}
         onClick={() => void run(wallet.connect)}
       >
-        {busy ? "Connecting…" : "Connect HashPack"}
+        {busy ? "Connecting…" : "Connect Wallet"}
       </button>
     );
   }
