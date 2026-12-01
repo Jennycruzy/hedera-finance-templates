@@ -39,9 +39,7 @@ section.
 
 Once the market exists, `#market-strip` stays above every step: both token ids
 and the audit topic id linked to HashScan, and each party's security and
-stablecoin balance, the Unverified Buyer marked `no KYC`. It also holds
-`#strip-own-wallet`, labelled `Sign with your own wallet (HashPack)`, which opens
-the Sandbox, `/?view=sandbox`.
+stablecoin balance, the Unverified Buyer marked `no KYC`.
 
 1. **Set up** — the Setup section below, with who is who and what setup costs
    (about 48 testnet HBAR, most of it the fee for creating two tokens).
@@ -64,8 +62,9 @@ the Sandbox, `/?view=sandbox`.
    colours and does not count. A count says how many were tried and refused,
    and `#next-trades` moves on.
 5. **More trades** — the trades list with its `Sign as Buyer` and `Cancel`
-   controls, the trade ticket, and the audit log, collapsed. HashPack signing
-   stays in the Sandbox.
+   controls, the trade ticket, the `Your wallet` card, and the audit log,
+   collapsed. A connected wallet takes its side of a trade here, without
+   leaving the tour; the Sandbox offers the same controls on one page.
 
 **An explanation.** A short paragraph at the top says what DvP is and that both
 legs settle together or not at all.
@@ -185,7 +184,9 @@ control of its own, and there is no signing-mode switch — the demo accounts
 always sign for themselves, and a wallet's own controls appear once it is
 connected and onboarded.
 
-A `Your wallet` card carries the rest:
+A `Your wallet` card carries the rest. It appears on the tour's **More trades**
+step, beside the trade ticket, and in the Sandbox — the same card, reading the
+same connection, so a wallet signs the same way on either view:
 
 - `#wallet-role` — choice between `Seller` and `Buyer`
 - `#onboard-wallet` — labelled `Onboard wallet`, which prepares the connected
