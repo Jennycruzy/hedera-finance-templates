@@ -73,6 +73,7 @@ contract CouponBond is Ownable, ReentrancyGuard {
     event CouponMissed(uint256 indexed coupon);
     event PrincipalRepaid(uint256 indexed coupon, uint256 totalPaid);
     event Stopped();
+    event PrincipalOwed(address indexed holder, uint256 amount);
     event CouponUnpaid(uint256 indexed coupon, address indexed holder, uint256 amount);
     event Claimed(address indexed holder, uint256 amount);
     event RemainderWithdrawn(address indexed to, uint256 stablecoinAmount, uint256 hbarAmount);
@@ -136,7 +137,10 @@ contract CouponBond is Ownable, ReentrancyGuard {
         emit Started(dueTime);
     }
 
-    /// @notice Cancels the pending schedule and stops the bond. Issuer only.
+    /// @notice Cancels the pending schedule and stops the bond. Issuer only. No further coupon is
+    /// paid, and every holder's principal becomes theirs to claim with `claimFor`, on top of anything
+    /// an earlier coupon could not deliver. Stopping early ends the coupons; it does not keep the
+    /// principal.
     function stop() external onlyOwner {
         if (status != Status.RUNNING) revert NotRunning();
         if (currentSchedule != address(0)) {
@@ -145,6 +149,14 @@ contract CouponBond is Ownable, ReentrancyGuard {
             currentSchedule = address(0);
         }
         status = Status.STOPPED;
+        uint256 n = holders.length;
+        for (uint256 i = 0; i < n; i++) {
+            uint256 principal = _principalAmount(unitsOf[holders[i]]);
+            if (principal == 0) continue;
+            unpaidOf[holders[i]] += principal;
+            totalUnpaid += principal;
+            emit PrincipalOwed(holders[i], principal);
+        }
         emit Stopped();
     }
 
@@ -226,7 +238,8 @@ contract CouponBond is Ownable, ReentrancyGuard {
 
     /// @notice Once the bond has stopped or matured, sends the issuer whatever is left: stablecoin above
     /// what holders can still claim, and the HBAR kept for scheduled calls. Issuer only. Money owed to a
-    /// holder (`totalUnpaid`) never leaves through here; it stays claimable with `claimFor`.
+    /// holder (`totalUnpaid`) never leaves through here; it stays claimable with `claimFor`. After a
+    /// stop that includes every holder's principal, so the issuer only gets what is above it.
     function withdrawRemainder(address payable to) external onlyOwner nonReentrant {
         if (status != Status.STOPPED && status != Status.MATURED) revert StillRunning();
         if (to == address(0)) revert ZeroAddress();

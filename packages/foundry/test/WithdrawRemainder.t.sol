@@ -33,17 +33,87 @@ contract WithdrawRemainderTest is Test {
         vm.stopPrank();
     }
 
-    function test_IssuerRecoversEverythingAfterStop() public {
+    function test_StopLeavesPrincipalToHoldersAndTheRestToIssuer() public {
         CouponBond bond = _bond();
         token.mint(address(bond), 15300 * SCALE);
         vm.deal(address(bond), 5 ether);
         vm.startPrank(issuer);
         bond.start();
         bond.stop();
+        assertEq(bond.unpaidOf(investorA), 10000 * SCALE);
+        assertEq(bond.unpaidOf(investorB), 5000 * SCALE);
+        assertEq(bond.stablecoinNeeded(), 15000 * SCALE, "the principal reads as owed after a stop");
         bond.withdrawRemainder(payable(issuer));
         vm.stopPrank();
-        assertEq(token.balanceOf(issuer), 15300 * SCALE);
+        assertEq(token.balanceOf(issuer), 300 * SCALE, "the issuer gets the unpaid coupons, not the principal");
         assertEq(issuer.balance, 5 ether);
+        assertEq(token.balanceOf(address(bond)), 15000 * SCALE);
+
+        bond.claimFor(investorA);
+        bond.claimFor(investorB);
+        assertEq(token.balanceOf(investorA), 10000 * SCALE);
+        assertEq(token.balanceOf(investorB), 5000 * SCALE);
+        assertEq(token.balanceOf(address(bond)), 0, "nothing is left behind");
+        assertEq(bond.totalUnpaid(), 0);
+    }
+
+    function test_HoldersCanClaimBeforeTheIssuerWithdraws() public {
+        CouponBond bond = _bond();
+        token.mint(address(bond), 15300 * SCALE);
+        vm.startPrank(issuer);
+        bond.start();
+        bond.stop();
+        vm.stopPrank();
+        bond.claimFor(investorA);
+        bond.claimFor(investorB);
+        vm.prank(issuer);
+        bond.withdrawRemainder(payable(issuer));
+        assertEq(token.balanceOf(investorA), 10000 * SCALE);
+        assertEq(token.balanceOf(investorB), 5000 * SCALE);
+        assertEq(token.balanceOf(issuer), 300 * SCALE);
+        assertEq(token.balanceOf(address(bond)), 0);
+    }
+
+    function test_StopAfterACouponStillOwesTheFullPrincipal() public {
+        CouponBond bond = _bond();
+        token.mint(address(bond), 15300 * SCALE);
+        vm.prank(issuer);
+        bond.start();
+        vm.warp(bond.dueTime());
+        bond.payCoupon();
+        vm.startPrank(issuer);
+        bond.stop();
+        bond.withdrawRemainder(payable(issuer));
+        vm.stopPrank();
+        assertEq(token.balanceOf(issuer), 150 * SCALE, "only the coupon that will never be paid");
+        bond.claimFor(investorA);
+        bond.claimFor(investorB);
+        assertEq(token.balanceOf(investorA), 10100 * SCALE);
+        assertEq(token.balanceOf(investorB), 5050 * SCALE);
+        assertEq(token.balanceOf(address(bond)), 0);
+    }
+
+    function test_UnderfundedStopGivesTheIssuerNoStablecoin() public {
+        CouponBond bond = _bond();
+        token.mint(address(bond), 9000 * SCALE);
+        vm.startPrank(issuer);
+        bond.start();
+        bond.stop();
+        bond.withdrawRemainder(payable(issuer));
+        vm.stopPrank();
+        assertEq(token.balanceOf(issuer), 0);
+        assertEq(token.balanceOf(address(bond)), 9000 * SCALE);
+
+        bond.claimFor(investorB);
+        assertEq(token.balanceOf(investorB), 5000 * SCALE);
+        vm.expectRevert();
+        bond.claimFor(investorA);
+
+        // The debt is still on the books: once the bond is topped up the holder is paid in full.
+        assertEq(bond.unpaidOf(investorA), 10000 * SCALE);
+        token.mint(address(bond), 6000 * SCALE);
+        bond.claimFor(investorA);
+        assertEq(token.balanceOf(investorA), 10000 * SCALE);
         assertEq(token.balanceOf(address(bond)), 0);
     }
 
@@ -89,7 +159,7 @@ contract WithdrawRemainderTest is Test {
         bond.withdrawRemainder(payable(investorA));
     }
 
-    function test_MoneyOwedToAHolderStaysClaimable() public {
+    function test_MoneyOwedFromACouponIsAddedToThePrincipal() public {
         CouponBond bond = _bond();
         token.mint(address(bond), 15300 * SCALE);
         token.setRefusing(investorA, true);
@@ -97,15 +167,20 @@ contract WithdrawRemainderTest is Test {
         bond.start();
         vm.warp(bond.dueTime());
         bond.payCoupon();
-        uint256 owed = bond.unpaidOf(investorA);
-        assertEq(owed, 100 * SCALE);
+        assertEq(bond.unpaidOf(investorA), 100 * SCALE);
         vm.startPrank(issuer);
         bond.stop();
         bond.withdrawRemainder(payable(issuer));
         vm.stopPrank();
-        assertEq(token.balanceOf(address(bond)), owed, "money owed to the holder stays");
+        uint256 owedA = bond.unpaidOf(investorA);
+        assertEq(owedA, 10100 * SCALE, "the missed coupon plus the principal");
+        assertEq(token.balanceOf(issuer), 150 * SCALE);
+        assertEq(token.balanceOf(address(bond)), owedA + 5000 * SCALE, "money owed to holders stays");
         token.setRefusing(investorA, false);
         bond.claimFor(investorA);
-        assertEq(token.balanceOf(investorA), owed);
+        bond.claimFor(investorB);
+        assertEq(token.balanceOf(investorA), owedA);
+        assertEq(token.balanceOf(investorB), 5050 * SCALE);
+        assertEq(token.balanceOf(address(bond)), 0);
     }
 }
